@@ -54,7 +54,6 @@ public class MainActivity extends Activity {
     private View statusDot, permsBox;
     private LinearLayout historyList;
     private ScrollView historyScroll;
-    private EditText msgInput;
     private int lastHistoryLen = -1;
     private long lastToque = 0;
     private int insetBottom = 0, kbBottom = 0;
@@ -106,10 +105,9 @@ public class MainActivity extends Activity {
         screen = 0;
         render();
         if (Store.code(this) != null) askNotificationPermission();
-        if (getIntent() != null && getIntent().getBooleanExtra("focus", false) && msgInput != null) {
+        if (getIntent() != null && getIntent().getBooleanExtra("focus", false) && screen == SCREEN_MAIN) {
             getIntent().removeExtra("focus");
-            msgInput.requestFocus();
-            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(msgInput, 0);
+            openComposer();
         }
         Notifs.nm(this).cancel(Notifs.ALERT_ID);
     }
@@ -131,6 +129,7 @@ public class MainActivity extends Activity {
         if (want != screen) {
             screen = want;
             frame.removeAllViews();
+            composer = null;
             lastHistoryLen = -1;
             if (want == SCREEN_SETUP) buildSetup();
             else if (want == SCREEN_WAIT) buildWait();
@@ -421,36 +420,98 @@ public class MainActivity extends Activity {
         hl.topMargin = Ui.dp(this, 20);
         c.addView(historyScroll, hl);
 
-        // Escribir
+        // Escribir: abre un cuadro arriba de todo, así el teclado nunca lo tapa
         LinearLayout bar = Ui.row(this);
-        msgInput = Ui.input(this, "Escribile algo…", false);
-        msgInput.setBackground(new Ui.Glass(this, 26, false));
-        msgInput.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), Ui.dp(this, 14));
-        msgInput.setMinHeight(Ui.dp(this, 52));
-        msgInput.setTextSize(16);
-        msgInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        msgInput.setSingleLine(false);
-        msgInput.setMaxLines(4);
-        msgInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
-        msgInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
-        bar.addView(msgInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        bar.setBackground(Ui.pressable(new Ui.Glass(this, 26, false)));
+        bar.setPadding(Ui.dp(this, 20), 0, Ui.dp(this, 6), 0);
+        bar.setMinimumHeight(Ui.dp(this, 56));
+        bar.setClickable(true);
+        bar.setFocusable(true);
+        bar.setContentDescription("Escribir un mensaje");
+        TextView ph = Ui.text(this, "Escribile algo…", 16, 0x6B1C1C1E, 500);
+        bar.addView(ph, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         ImageView send = new ImageView(this);
         send.setImageResource(R.drawable.ic_arrow_up);
         send.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
-        int sp = Ui.dp(this, 15);
+        int sp = Ui.dp(this, 13);
         send.setPadding(sp, sp, sp, sp);
         GradientDrawable sg = new GradientDrawable();
         sg.setShape(GradientDrawable.OVAL);
         sg.setColor(Ui.INK);
-        send.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), sg, null));
-        send.setContentDescription("Enviar");
-        send.setOnClickListener(v -> sendMessage());
-        LinearLayout.LayoutParams sl = Ui.lp(Ui.dp(this, 52), Ui.dp(this, 52));
-        sl.leftMargin = Ui.dp(this, 10);
-        sl.gravity = Gravity.BOTTOM;
-        bar.addView(send, sl);
-        bar.setGravity(Gravity.BOTTOM);
+        send.setBackground(sg);
+        send.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        bar.addView(send, Ui.lp(Ui.dp(this, 44), Ui.dp(this, 44)));
+        bar.setOnClickListener(v -> openComposer());
         c.addView(bar, Ui.matchWrap(this, 14));
+    }
+
+    private View composer;
+
+    /** Cuadro para escribir, pegado arriba de la pantalla. */
+    private void openComposer() {
+        if (composer != null) return;
+        LinearLayout box = Ui.column(this);
+        box.setBackground(new Ui.Backdrop());
+        box.setClickable(true);
+        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16));
+
+        LinearLayout top = Ui.row(this);
+        TextView cancel = Ui.text(this, "Cancelar", 16, 0xB31C1C1E, 500);
+        cancel.setPadding(0, Ui.dp(this, 12), Ui.dp(this, 12), Ui.dp(this, 12));
+        top.addView(cancel);
+        TextView t = Ui.text(this, "Para " + Store.partnerName(this).split(" ")[0], 17, Ui.INK, 700);
+        t.setGravity(Gravity.CENTER);
+        top.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        Button go = Ui.button(this, "Enviar", true);
+        go.setMinHeight(Ui.dp(this, 44));
+        go.setMinimumHeight(Ui.dp(this, 44));
+        go.setTextSize(15);
+        go.setPadding(Ui.dp(this, 18), 0, Ui.dp(this, 18), 0);
+        top.addView(go, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, Ui.dp(this, 44)));
+        box.addView(top);
+
+        EditText e = Ui.input(this, "Escribile algo…", false);
+        e.setBackground(new Ui.Glass(this, 22, false));
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        e.setSingleLine(false);
+        e.setGravity(Gravity.TOP | Gravity.START);
+        e.setMinLines(4);
+        e.setMaxLines(8);
+        e.setPadding(Ui.dp(this, 18), Ui.dp(this, 16), Ui.dp(this, 18), Ui.dp(this, 16));
+        e.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
+        box.addView(e, Ui.matchWrap(this, 14));
+
+        frame.addView(box, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        composer = box;
+        e.requestFocus();
+        e.postDelayed(() -> ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).showSoftInput(e, InputMethodManager.SHOW_IMPLICIT), 150);
+
+        cancel.setOnClickListener(v -> closeComposer(e));
+        go.setOnClickListener(v -> {
+            String txt = e.getText().toString().trim();
+            if (txt.isEmpty()) return;
+            Net.sendUser(this, "msg", txt, ok -> {
+                if (!ok) Toast.makeText(this, "No se pudo enviar. ¿Tenés internet?", Toast.LENGTH_LONG).show();
+            });
+            closeComposer(e);
+        });
+    }
+
+    private void closeComposer(EditText e) {
+        ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(e.getWindowToken(), 0);
+        if (composer != null) frame.removeView(composer);
+        composer = null;
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (composer != null) {
+            ((InputMethodManager) getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(composer.getWindowToken(), 0);
+            frame.removeView(composer);
+            composer = null;
+            return;
+        }
+        super.onBackPressed();
     }
 
     private void sendToque(View v) {
@@ -467,15 +528,6 @@ public class MainActivity extends Activity {
             vib.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE));
         } catch (Exception ignored) { }
         Net.sendUser(this, "toque", "", ok -> {
-            if (!ok) Toast.makeText(this, "No se pudo enviar. ¿Tenés internet?", Toast.LENGTH_LONG).show();
-        });
-    }
-
-    private void sendMessage() {
-        String t = msgInput.getText().toString().trim();
-        if (t.isEmpty()) return;
-        msgInput.setText("");
-        Net.sendUser(this, "msg", t, ok -> {
             if (!ok) Toast.makeText(this, "No se pudo enviar. ¿Tenés internet?", Toast.LENGTH_LONG).show();
         });
     }

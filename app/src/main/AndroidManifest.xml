@@ -21,15 +21,22 @@
 
         <activity
             android:name=".MainActivity"
-            android:label="@string/launcher_label"
             android:exported="true"
             android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize">
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- Acceso del ícono con nombre nuevo, para que el inicio no reuse el nombre guardado -->
+        <activity-alias
+            android:name=".Icono"
+            android:targetActivity=".MainActivity"
+            android:label="@string/launcher_label"
+            android:icon="@mipmap/ic_launcher"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
 
         <activity
             android:name=".AlertActivity"
