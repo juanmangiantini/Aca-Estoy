@@ -152,7 +152,18 @@ public class ListenService extends Service {
                 }
                 return;
             }
-            if (!from.equals(pid)) return; // Solo la persona vinculada.
+            if (!from.equals(pid)) {
+                // Con el mismo código, un celular nuevo (por ejemplo, si la otra persona reinstaló la app)
+                // reemplaza al anterior. Nunca hay más de dos.
+                if ("hello".equals(type)) {
+                    Store.setPartner(this, from, name);
+                    Store.addSys(this, Store.partnerName(this) + " volvió a vincularse");
+                    Net.send(this, "hello2", "", null, null);
+                    Notifs.updateService(this);
+                    Hub.changed();
+                }
+                return;
+            }
             if (!name.isEmpty() && !name.equals(Store.p(this).getString("pname", ""))) {
                 Store.setPartnerName(this, name);
                 Notifs.updateService(this);

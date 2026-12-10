@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private EditText msgInput;
     private int lastHistoryLen = -1;
     private long lastToque = 0;
+    private int insetBottom = 0, kbBottom = 0;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -76,11 +77,25 @@ public class MainActivity extends Activity {
                 l = ins.getSystemWindowInsetLeft(); t = ins.getSystemWindowInsetTop();
                 r = ins.getSystemWindowInsetRight(); bot = ins.getSystemWindowInsetBottom();
             }
-            v.setPadding(l, t, r, bot);
+            insetBottom = bot;
+            v.setPadding(l, t, r, Math.max(bot, kbBottom));
             if (bot > Ui.dp(this, 120) && historyScroll != null) historyScroll.post(() -> historyScroll.fullScroll(View.FOCUS_DOWN));
             return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : ins.consumeSystemWindowInsets();
         });
         setContentView(frame);
+        // Respaldo para celulares que no avisan del teclado: medimos la parte visible de la pantalla.
+        frame.getViewTreeObserver().addOnGlobalLayoutListener(() -> {
+            android.graphics.Rect vis = new android.graphics.Rect();
+            frame.getWindowVisibleDisplayFrame(vis);
+            int screenH = frame.getRootView().getHeight();
+            int kb = screenH - vis.bottom;
+            int want = kb > screenH * 0.15 ? kb : 0;
+            if (want != kbBottom) {
+                kbBottom = want;
+                frame.setPadding(frame.getPaddingLeft(), frame.getPaddingTop(), frame.getPaddingRight(), Math.max(insetBottom, kbBottom));
+                if (want > 0 && historyScroll != null) historyScroll.post(() -> historyScroll.fullScroll(View.FOCUS_DOWN));
+            }
+        });
     }
 
     @Override
@@ -555,6 +570,7 @@ public class MainActivity extends Activity {
 
     private void showMenu(View anchor) {
         PopupMenu pm = new PopupMenu(this, anchor);
+        pm.getMenu().add(0, 4, 0, "Ver código");
         pm.getMenu().add(0, 1, 0, "Cambiar mi nombre");
         pm.getMenu().add(0, 2, 1, "Borrar historial");
         pm.getMenu().add(0, 3, 2, "Desvincular");
@@ -564,9 +580,23 @@ public class MainActivity extends Activity {
                 Store.p(this).edit().remove("hist").commit();
                 render();
             } else if (item.getItemId() == 3) confirmUnlink();
+            else if (item.getItemId() == 4) showCode();
             return true;
         });
         pm.show();
+    }
+
+    private void showCode() {
+        String code = Crypto.pretty(Store.code(this));
+        new AlertDialog.Builder(this)
+                .setTitle("Código: " + code)
+                .setMessage("Si alguno de los dos reinstala la app, pone este mismo código en “Si te pasaron uno” y se vuelven a conectar.")
+                .setPositiveButton("Copiar", (d, w) -> {
+                    ((ClipboardManager) getSystemService(CLIPBOARD_SERVICE)).setPrimaryClip(ClipData.newPlainText("Código", code));
+                    Toast.makeText(this, "Código copiado", Toast.LENGTH_SHORT).show();
+                })
+                .setNegativeButton("Cerrar", null)
+                .show();
     }
 
     private void changeName() {
