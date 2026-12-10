@@ -67,17 +67,17 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
         // Dejamos lugar para la barra de arriba, la de abajo y el teclado (en todos los celulares).
         frame.setOnApplyWindowInsetsListener((v, ins) -> {
-            int l, t, r, b;
+            int l, t, r, bot;
             if (Build.VERSION.SDK_INT >= 30) {
                 android.graphics.Insets bars = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
                 android.graphics.Insets ime = ins.getInsets(WindowInsets.Type.ime());
-                l = bars.left; t = bars.top; r = bars.right; b = Math.max(bars.bottom, ime.bottom);
+                l = bars.left; t = bars.top; r = bars.right; bot = Math.max(bars.bottom, ime.bottom);
             } else {
                 l = ins.getSystemWindowInsetLeft(); t = ins.getSystemWindowInsetTop();
-                r = ins.getSystemWindowInsetRight(); b = ins.getSystemWindowInsetBottom();
+                r = ins.getSystemWindowInsetRight(); bot = ins.getSystemWindowInsetBottom();
             }
-            v.setPadding(l, t, r, b);
-            if (b > Ui.dp(this, 120) && historyScroll != null) historyScroll.post(() -> historyScroll.fullScroll(View.FOCUS_DOWN));
+            v.setPadding(l, t, r, bot);
+            if (bot > Ui.dp(this, 120) && historyScroll != null) historyScroll.post(() -> historyScroll.fullScroll(View.FOCUS_DOWN));
             return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : ins.consumeSystemWindowInsets();
         });
         setContentView(frame);
