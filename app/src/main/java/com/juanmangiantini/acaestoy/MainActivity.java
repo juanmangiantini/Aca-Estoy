@@ -24,6 +24,7 @@ import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -63,7 +64,22 @@ public class MainActivity extends Activity {
         Notifs.channels(this);
         Ui.lightBars(this);
         frame = new FrameLayout(this);
-        frame.setFitsSystemWindows(true);
+        if (Build.VERSION.SDK_INT >= 30) getWindow().setDecorFitsSystemWindows(false);
+        // Dejamos lugar para la barra de arriba, la de abajo y el teclado (en todos los celulares).
+        frame.setOnApplyWindowInsetsListener((v, ins) -> {
+            int l, t, r, b;
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets bars = ins.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                android.graphics.Insets ime = ins.getInsets(WindowInsets.Type.ime());
+                l = bars.left; t = bars.top; r = bars.right; b = Math.max(bars.bottom, ime.bottom);
+            } else {
+                l = ins.getSystemWindowInsetLeft(); t = ins.getSystemWindowInsetTop();
+                r = ins.getSystemWindowInsetRight(); b = ins.getSystemWindowInsetBottom();
+            }
+            v.setPadding(l, t, r, b);
+            if (b > Ui.dp(this, 120) && historyScroll != null) historyScroll.post(() -> historyScroll.fullScroll(View.FOCUS_DOWN));
+            return Build.VERSION.SDK_INT >= 30 ? WindowInsets.CONSUMED : ins.consumeSystemWindowInsets();
+        });
         setContentView(frame);
     }
 

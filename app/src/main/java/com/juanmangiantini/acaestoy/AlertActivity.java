@@ -4,7 +4,10 @@ import android.animation.ObjectAnimator;
 import android.animation.PropertyValuesHolder;
 import android.animation.ValueAnimator;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
@@ -50,7 +53,31 @@ public class AlertActivity extends Activity {
         root.setOnClickListener(v -> finish());
         setContentView(root);
         hideBars();
+        // Cuando se apaga la pantalla, el aviso se cierra: al prenderla de nuevo está el bloqueo normal.
+        registerReceiver(screenOff, new IntentFilter(Intent.ACTION_SCREEN_OFF));
         show(getIntent());
+    }
+
+    /** Después de devolver el toque: todo negro, brillo al mínimo, y el celu se apaga solo. */
+    private void goDark() {
+        for (int k = 0; k < root.getChildCount(); k++) root.getChildAt(k).animate().alpha(0f).setDuration(600).start();
+        root.postDelayed(() -> {
+            Window w = getWindow();
+            w.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.screenBrightness = 0.01f;
+            w.setAttributes(lp);
+        }, 650);
+    }
+
+    private final BroadcastReceiver screenOff = new BroadcastReceiver() {
+        @Override public void onReceive(Context c, Intent i) { finish(); }
+    };
+
+    @Override
+    protected void onDestroy() {
+        try { unregisterReceiver(screenOff); } catch (Exception ignored) { }
+        super.onDestroy();
     }
 
     @Override
@@ -150,12 +177,14 @@ public class AlertActivity extends Activity {
             sent = true;
             v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
             pulse.cancel();
+            ringPulse.cancel();
             sub.setText("Le devolviste el toque");
             Net.sendUser(this, "toque", "", ok -> {
                 if (!ok) Toast.makeText(getApplicationContext(), "No se pudo devolver el toque", Toast.LENGTH_SHORT).show();
             });
             v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(700).start();
-            root.postDelayed(this::finish, 1300);
+            ring.animate().alpha(0f).setDuration(700).start();
+            root.postDelayed(this::goDark, 1600);
         });
 
         TextView when = Ui.text(this, date.substring(0, 1).toUpperCase() + date.substring(1), 13, 0x80FFFFFF, 400);
