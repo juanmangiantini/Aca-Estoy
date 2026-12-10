@@ -13,7 +13,10 @@ import android.os.Bundle;
 import android.view.Gravity;
 import android.view.View;
 import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.Toast;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -25,6 +28,7 @@ import java.util.Locale;
 /** Aviso a pantalla completa (incluso bloqueado): fondo negro, ícono animado, nombre y fecha. Se cierra tocando. */
 public class AlertActivity extends Activity {
     private LinearLayout root;
+    private boolean sent = false;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -39,14 +43,46 @@ public class AlertActivity extends Activity {
         w.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         w.setStatusBarColor(Color.BLACK);
         w.setNavigationBarColor(Color.BLACK);
-        w.getDecorView().setSystemUiVisibility(0);
         w.setBackgroundDrawable(new ColorDrawable(Color.BLACK));
         root = Ui.column(this);
         root.setGravity(Gravity.CENTER);
         root.setBackgroundColor(Color.BLACK);
         root.setOnClickListener(v -> finish());
         setContentView(root);
+        hideBars();
         show(getIntent());
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) hideBars();
+    }
+
+    /** Pantalla entera negra: sin barra de notificaciones ni botones de navegación. */
+    @SuppressWarnings("deprecation")
+    private void hideBars() {
+        Window w = getWindow();
+        if (Build.VERSION.SDK_INT >= 28) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= 30) {
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.statusBars() | WindowInsets.Type.navigationBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                    | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                    | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION);
+        }
     }
 
     @Override
@@ -59,6 +95,7 @@ public class AlertActivity extends Activity {
     private void show(Intent i) {
         Notifs.nm(this).cancel(Notifs.ALERT_ID);
         root.removeAllViews();
+        sent = false;
         String from = i.getStringExtra("from");
         if (from == null) from = Store.partnerName(this);
         boolean toque = "toque".equals(i.getStringExtra("type"));
@@ -78,6 +115,8 @@ public class AlertActivity extends Activity {
                 new FrameLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76), Gravity.CENTER));
         orbWrap.addView(orb, new FrameLayout.LayoutParams(Ui.dp(this, 160), Ui.dp(this, 160), Gravity.CENTER));
         root.addView(orbWrap, Ui.lp(Ui.dp(this, 210), Ui.dp(this, 210)));
+        orb.setClickable(true);
+        orb.setContentDescription("Devolver toque");
         ObjectAnimator pulse = ObjectAnimator.ofPropertyValuesHolder(orb,
                 PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f),
                 PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f));
@@ -106,6 +145,19 @@ public class AlertActivity extends Activity {
         root.addView(sub, Ui.matchWrap(this, 10));
 
         String date = new SimpleDateFormat("EEEE d 'de' MMMM · HH:mm", new Locale("es", "AR")).format(new Date(ts));
+        orb.setOnClickListener(v -> {
+            if (sent) return;
+            sent = true;
+            v.performHapticFeedback(android.view.HapticFeedbackConstants.CONFIRM);
+            pulse.cancel();
+            sub.setText("Le devolviste el toque");
+            Net.sendUser(this, "toque", "", ok -> {
+                if (!ok) Toast.makeText(getApplicationContext(), "No se pudo devolver el toque", Toast.LENGTH_SHORT).show();
+            });
+            v.animate().scaleX(1.25f).scaleY(1.25f).alpha(0f).setDuration(700).start();
+            root.postDelayed(this::finish, 1300);
+        });
+
         TextView when = Ui.text(this, date.substring(0, 1).toUpperCase() + date.substring(1), 13, 0x80FFFFFF, 400);
         Ui.center(when);
         root.addView(when, Ui.wrap(this, 6));
