@@ -6,11 +6,14 @@ import android.animation.ValueAnimator;
 import android.app.Activity;
 import android.app.KeyguardManager;
 import android.content.Intent;
+import android.graphics.drawable.GradientDrawable;
 import android.os.Build;
 import android.os.Bundle;
 import android.view.Gravity;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -33,13 +36,11 @@ public class AlertActivity extends Activity {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED | WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON);
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.BG);
+        Ui.lightBars(this);
         root = Ui.column(this);
-        root.setBackgroundColor(Ui.BG);
-        root.setGravity(Gravity.CENTER);
-        int pad = Ui.dp(this, 28);
-        root.setPadding(pad, pad, pad, pad);
+        root.setFitsSystemWindows(true);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setPadding(Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 24), Ui.dp(this, 28));
         setContentView(root);
         show(getIntent());
     }
@@ -60,47 +61,62 @@ public class AlertActivity extends Activity {
         String text = i.getStringExtra("text");
         long ts = i.getLongExtra("ts", System.currentTimeMillis());
         boolean toque = "toque".equals(type);
+        String hour = new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(ts));
 
-        TextView heart = Ui.text(this, toque ? "💛" : "💬", 96, Ui.TEXT, false);
-        Ui.center(heart);
-        root.addView(heart);
-        ObjectAnimator pulse = ObjectAnimator.ofPropertyValuesHolder(heart,
-                PropertyValuesHolder.ofFloat("scaleX", 1f, 1.18f),
-                PropertyValuesHolder.ofFloat("scaleY", 1f, 1.18f));
-        pulse.setDuration(650);
+        View top = new View(this);
+        root.addView(top, new LinearLayout.LayoutParams(1, 0, 1));
+
+        FrameLayout orbWrap = new FrameLayout(this);
+        View ring = new View(this);
+        GradientDrawable rg = new GradientDrawable();
+        rg.setShape(GradientDrawable.OVAL);
+        rg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x141C1C1E);
+        ring.setBackground(rg);
+        orbWrap.addView(ring, new FrameLayout.LayoutParams(Ui.dp(this, 210), Ui.dp(this, 210), Gravity.CENTER));
+        FrameLayout orb = new FrameLayout(this);
+        orb.setBackground(new Ui.Orb(this));
+        View mark = Ui.icon(this, R.drawable.ic_mark, Ui.INK, 76);
+        orb.addView(mark, new FrameLayout.LayoutParams(Ui.dp(this, 76), Ui.dp(this, 76), Gravity.CENTER));
+        orbWrap.addView(orb, new FrameLayout.LayoutParams(Ui.dp(this, 160), Ui.dp(this, 160), Gravity.CENTER));
+        root.addView(orbWrap, Ui.lp(Ui.dp(this, 210), Ui.dp(this, 210)));
+        ObjectAnimator pulse = ObjectAnimator.ofPropertyValuesHolder(orb,
+                PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f),
+                PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f));
+        pulse.setDuration(800);
         pulse.setRepeatCount(ValueAnimator.INFINITE);
         pulse.setRepeatMode(ValueAnimator.REVERSE);
         pulse.start();
 
-        TextView title = Ui.text(this, toque ? from + "\nte mandó un toque" : from + " te escribió", 28, Ui.TEXT, true);
+        TextView title = Ui.title(this, toque ? from + "\nte mandó un toque" : from + "\nte escribió", 30);
         Ui.center(title);
-        root.addView(title, Ui.matchWrap(this, 24));
+        root.addView(title, Ui.matchWrap(this, 36));
 
         if (!toque && text != null && !text.isEmpty()) {
-            TextView msg = Ui.text(this, text, 22, Ui.TEXT, false);
-            msg.setBackground(Ui.round(this, Ui.CARD, 22));
+            TextView msg = Ui.text(this, text, 20, Ui.INK, 500);
+            msg.setBackground(Ui.glass(this, 24));
             int p = Ui.dp(this, 20);
             msg.setPadding(p, p, p, p);
             Ui.center(msg);
             root.addView(msg, Ui.matchWrap(this, 20));
+            TextView when = Ui.text(this, hour, 15, Ui.MUTED, 400);
+            root.addView(when, Ui.wrap(this, 10));
         } else {
-            TextView sub = Ui.text(this, "Está pensando en vos", 17, Ui.MUTED, false);
-            Ui.center(sub);
-            root.addView(sub, Ui.matchWrap(this, 8));
+            TextView sub = Ui.text(this, "Está pensando en vos · " + hour, 17, Ui.MUTED, 400);
+            root.addView(sub, Ui.wrap(this, 10));
         }
 
-        TextView when = Ui.text(this, new SimpleDateFormat("HH:mm", Locale.getDefault()).format(new Date(ts)), 14, Ui.MUTED, false);
-        Ui.center(when);
-        root.addView(when, Ui.matchWrap(this, 12));
+        View bottom = new View(this);
+        root.addView(bottom, new LinearLayout.LayoutParams(1, 0, 1));
 
-        Button back = Ui.button(this, "💛  Devolver toque", true);
+        LinearLayout back = Ui.iconButton(this, R.drawable.ic_stat, "Devolver toque", true);
         back.setOnClickListener(v -> {
             Net.sendUser(this, "toque", "", ok -> Toast.makeText(getApplicationContext(),
-                    ok ? "💛 Toque enviado" : "No se pudo enviar el toque", Toast.LENGTH_SHORT).show());
+                    ok ? "Toque enviado" : "No se pudo enviar el toque", Toast.LENGTH_SHORT).show());
             finish();
         });
-        root.addView(back, Ui.matchWrap(this, 36));
+        root.addView(back, Ui.matchWrap(this, 0));
 
+        LinearLayout two = Ui.row(this);
         Button reply = Ui.button(this, "Contestar", false);
         reply.setOnClickListener(v -> {
             KeyguardManager km = (KeyguardManager) getSystemService(KEYGUARD_SERVICE);
@@ -112,11 +128,14 @@ public class AlertActivity extends Activity {
                 openMain();
             }
         });
-        root.addView(reply, Ui.matchWrap(this, 12));
-
         Button close = Ui.button(this, "Cerrar", false);
         close.setOnClickListener(v -> finish());
-        root.addView(close, Ui.matchWrap(this, 12));
+        LinearLayout.LayoutParams a = new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1);
+        LinearLayout.LayoutParams c = new LinearLayout.LayoutParams(0, Ui.dp(this, 56), 1);
+        c.leftMargin = Ui.dp(this, 12);
+        two.addView(reply, a);
+        two.addView(close, c);
+        root.addView(two, Ui.matchWrap(this, 12));
     }
 
     private void openMain() {

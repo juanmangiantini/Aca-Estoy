@@ -6,11 +6,12 @@ import android.animation.ObjectAnimator;
 import android.app.Activity;
 import android.app.AlertDialog;
 import android.app.NotificationManager;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.RippleDrawable;
-import android.content.res.ColorStateList;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -19,6 +20,7 @@ import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.provider.Settings;
 import android.text.InputFilter;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -27,6 +29,7 @@ import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.ScrollView;
@@ -46,8 +49,7 @@ public class MainActivity extends Activity {
     private int screen = 0;
     private FrameLayout frame;
 
-    // Pantalla principal
-    private TextView partnerLabel, statusLabel, permsText;
+    private TextView partnerLabel, statusLabel, permsText, avatar, hint;
     private View statusDot, permsBox;
     private LinearLayout historyList;
     private ScrollView historyScroll;
@@ -59,10 +61,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         Notifs.channels(this);
-        getWindow().setStatusBarColor(Ui.BG);
-        getWindow().setNavigationBarColor(Ui.BG);
+        Ui.lightBars(this);
         frame = new FrameLayout(this);
-        frame.setBackgroundColor(Ui.BG);
+        frame.setFitsSystemWindows(true);
         setContentView(frame);
     }
 
@@ -91,7 +92,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (Hub.listener != null) Hub.listener = null;
+        Hub.listener = null;
     }
 
     private void render() {
@@ -107,56 +108,86 @@ public class MainActivity extends Activity {
         if (screen == SCREEN_MAIN) updateMain();
     }
 
-    // ------------------------------------------------------------------ Configuración
-
-    private ScrollView page(LinearLayout content) {
+    private LinearLayout page(int topDp) {
         ScrollView sv = new ScrollView(this);
         sv.setFillViewport(true);
-        int p = Ui.dp(this, 24);
-        content.setPadding(p, Ui.dp(this, 48), p, p);
-        sv.addView(content, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        LinearLayout c = Ui.column(this);
+        c.setPadding(Ui.dp(this, 24), Ui.dp(this, topDp), Ui.dp(this, 24), Ui.dp(this, 28));
+        sv.addView(c, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         frame.addView(sv);
-        return sv;
+        return c;
     }
 
+    private View grow() {
+        View v = new View(this);
+        v.setLayoutParams(new LinearLayout.LayoutParams(1, 0, 1));
+        return v;
+    }
+
+    // ------------------------------------------------------------------ 1 · Bienvenida
+
     private void buildSetup() {
-        LinearLayout c = Ui.column(this);
-        page(c);
-        TextView logo = Ui.text(this, "💛", 64, Ui.TEXT, false);
-        Ui.center(logo);
-        c.addView(logo);
-        TextView title = Ui.text(this, "Acá Estoy", 34, Ui.TEXT, true);
+        LinearLayout c = page(40);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.icon_tile);
+        logo.setContentDescription("Acá Estoy");
+        LinearLayout.LayoutParams ll = Ui.lp(Ui.dp(this, 84), Ui.dp(this, 84));
+        ll.gravity = Gravity.CENTER_HORIZONTAL;
+        c.addView(logo, ll);
+        TextView title = Ui.title(this, "Acá Estoy", 34);
         Ui.center(title);
-        c.addView(title, Ui.matchWrap(this, 4));
-        TextView sub = Ui.text(this, "Un botón para avisarle a tu persona que estás pensando en ella, esté donde esté.", 16, Ui.MUTED, false);
+        c.addView(title, Ui.matchWrap(this, 20));
+        TextView sub = Ui.text(this, "Un toque para decirle a tu persona que estás pensando en ella, esté donde esté.", 16, Ui.MUTED, 400);
         Ui.center(sub);
-        c.addView(sub, Ui.matchWrap(this, 8));
+        sub.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+        c.addView(sub, Ui.matchWrap(this, 12));
 
         String bye = Store.byeNotice(this);
         if (bye != null) {
-            TextView n = Ui.text(this, bye, 15, Ui.TEXT, false);
-            n.setBackground(Ui.round(this, Ui.CARD2, 16));
-            int p = Ui.dp(this, 14);
+            TextView n = Ui.text(this, bye, 15, Ui.INK, 500);
+            n.setBackground(Ui.glass(this, 18));
+            int p = Ui.dp(this, 16);
             n.setPadding(p, p, p, p);
             c.addView(n, Ui.matchWrap(this, 20));
         }
 
-        c.addView(Ui.text(this, "¿Cómo te llamás?", 15, Ui.MUTED, true), Ui.matchWrap(this, 32));
-        EditText name = Ui.input(this, "Tu nombre (lo ve la otra persona)", false);
+        LinearLayout card = Ui.column(this);
+        card.setBackground(Ui.glass(this, 28));
+        int cp = Ui.dp(this, 22);
+        card.setPadding(cp, cp, cp, cp);
+        c.addView(card, Ui.matchWrap(this, 32));
+
+        card.addView(Ui.label(this, "Tu nombre"));
+        EditText name = Ui.input(this, "Lo ve la otra persona", false);
         name.setText(Store.name(this));
         name.setFilters(new InputFilter[]{new InputFilter.LengthFilter(24)});
-        c.addView(name, Ui.matchWrap(this, 8));
-
-        c.addView(Ui.text(this, "Si sos la primera persona", 15, Ui.MUTED, true), Ui.matchWrap(this, 28));
+        card.addView(name, Ui.matchWrap(this, 10));
         Button create = Ui.button(this, "Crear un código nuevo", true);
-        c.addView(create, Ui.matchWrap(this, 8));
+        card.addView(create, Ui.matchWrap(this, 18));
 
-        c.addView(Ui.text(this, "Si te pasaron un código", 15, Ui.MUTED, true), Ui.matchWrap(this, 28));
-        EditText code = Ui.input(this, "Ej: K7Q-M2X-9PA", true);
+        LinearLayout div = Ui.row(this);
+        View l1 = new View(this); l1.setBackgroundColor(0x1F1C1C1E);
+        View l2 = new View(this); l2.setBackgroundColor(0x1F1C1C1E);
+        div.addView(l1, new LinearLayout.LayoutParams(0, Math.max(1, Ui.dp(this, 1)), 1));
+        TextView o = Ui.text(this, "o si te pasaron uno", 13, Ui.MUTED, 400);
+        o.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 12), 0);
+        div.addView(o);
+        div.addView(l2, new LinearLayout.LayoutParams(0, Math.max(1, Ui.dp(this, 1)), 1));
+        card.addView(div, Ui.matchWrap(this, 18));
+
+        card.addView(Ui.label(this, "Código de vinculación"), Ui.matchWrap(this, 18));
+        EditText code = Ui.input(this, "K7Q-M2X-9PA", true);
+        code.setTypeface(Ui.font(this, 600));
+        code.setLetterSpacing(0.15f);
         code.setFilters(new InputFilter[]{new InputFilter.LengthFilter(13)});
-        c.addView(code, Ui.matchWrap(this, 8));
+        card.addView(code, Ui.matchWrap(this, 10));
         Button join = Ui.button(this, "Vincular", false);
-        c.addView(join, Ui.matchWrap(this, 10));
+        card.addView(join, Ui.matchWrap(this, 12));
+
+        c.addView(grow());
+        TextView foot = Ui.text(this, "Solo dos celulares pueden usar cada código.", 12, Ui.MUTED, 400);
+        Ui.center(foot);
+        c.addView(foot, Ui.matchWrap(this, 24));
 
         create.setOnClickListener(v -> {
             if (!saveName(name)) return;
@@ -177,7 +208,7 @@ public class MainActivity extends Activity {
             Store.startCode(this, k, false);
             ListenService.start(this);
             Net.send(this, "hello", "", null, ok -> {
-                if (!ok) Toast.makeText(this, "No hay conexión. Lo vuelvo a intentar cuando abras la app.", Toast.LENGTH_LONG).show();
+                if (!ok) Toast.makeText(this, "No hay conexión. Probá de nuevo en un rato.", Toast.LENGTH_LONG).show();
             });
             askNotificationPermission();
             render();
@@ -195,140 +226,200 @@ public class MainActivity extends Activity {
         return true;
     }
 
+    // ------------------------------------------------------------------ 2 · Tu código
+
     private void buildWait() {
-        LinearLayout c = Ui.column(this);
-        page(c);
+        LinearLayout c = page(24);
         boolean creator = Store.creator(this);
         String code = Crypto.pretty(Store.code(this));
 
-        TextView title = Ui.text(this, creator ? "Tu código" : "Conectando…", 28, Ui.TEXT, true);
-        Ui.center(title);
-        c.addView(title);
+        ImageView back = Ui.roundGlass(this, R.drawable.ic_back, "Volver");
+        back.setOnClickListener(v -> cancelCode());
+        c.addView(back);
 
-        TextView big = Ui.text(this, code, 40, Ui.ACCENT2, true);
-        big.setLetterSpacing(0.08f);
+        c.addView(Ui.title(this, creator ? "Tu código" : "Conectando…", 34), Ui.matchWrap(this, 28));
+        c.addView(Ui.text(this, creator
+                ? "Pasáselo a la otra persona. Cuando lo ponga en su app, quedan vinculados y esta pantalla cambia sola."
+                : "Le avisamos a la otra persona. Si tarda, pedile que abra la app en su celular.", 16, Ui.MUTED, 400), Ui.matchWrap(this, 10));
+
+        LinearLayout card = Ui.column(this);
+        card.setGravity(Gravity.CENTER_HORIZONTAL);
+        card.setBackground(Ui.glass(this, 32));
+        card.setPadding(Ui.dp(this, 20), Ui.dp(this, 34), Ui.dp(this, 20), Ui.dp(this, 30));
+        TextView big = Ui.text(this, code, 34, Ui.INK, 700);
+        big.setLetterSpacing(0.09f);
         big.setTextIsSelectable(true);
-        Ui.center(big);
-        big.setBackground(Ui.round(this, Ui.CARD, 24));
-        int p = Ui.dp(this, 22);
-        big.setPadding(p, p, p, p);
-        c.addView(big, Ui.matchWrap(this, 20));
-
-        TextView how = Ui.text(this, creator
-                ? "Pasale este código a la otra persona. Cuando lo ponga en su app (en “Si te pasaron un código”), quedan vinculados y esta pantalla cambia sola."
-                : "Le avisamos a la otra persona. Si tarda, pedile que abra la app en su celular.", 16, Ui.MUTED, false);
-        Ui.center(how);
-        c.addView(how, Ui.matchWrap(this, 16));
+        card.addView(big);
+        LinearLayout pill = Ui.row(this);
+        GradientDrawable pg = new GradientDrawable();
+        pg.setColor(0x0F1C1C1E);
+        pg.setCornerRadius(Ui.dp(this, 20));
+        pill.setBackground(pg);
+        pill.setPadding(Ui.dp(this, 14), Ui.dp(this, 8), Ui.dp(this, 14), Ui.dp(this, 8));
+        pill.addView(Ui.dot(this, Ui.WAIT, 8));
+        TextView pt = Ui.text(this, creator ? "Esperando a la otra persona…" : "Esperando confirmación…", 14, 0xC71C1C1E, 500);
+        pt.setPadding(Ui.dp(this, 8), 0, 0, 0);
+        pill.addView(pt);
+        card.addView(pill, Ui.wrap(this, 18));
+        c.addView(card, Ui.matchWrap(this, 32));
 
         if (creator) {
-            Button share = Ui.button(this, "Compartir código", true);
+            LinearLayout share = Ui.iconButton(this, R.drawable.ic_share, "Compartir código", true);
             share.setOnClickListener(v -> {
                 Intent s = new Intent(Intent.ACTION_SEND).setType("text/plain")
-                        .putExtra(Intent.EXTRA_TEXT, "Instalá Acá Estoy y en “Si te pasaron un código” poné: " + code);
+                        .putExtra(Intent.EXTRA_TEXT, "Instalá Acá Estoy y poné este código: " + code);
                 startActivity(Intent.createChooser(s, "Compartir código"));
             });
-            c.addView(share, Ui.matchWrap(this, 28));
+            c.addView(share, Ui.matchWrap(this, 20));
+            LinearLayout copy = Ui.iconButton(this, R.drawable.ic_copy, "Copiar", false);
+            copy.setOnClickListener(v -> {
+                ClipboardManager cm = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                cm.setPrimaryClip(ClipData.newPlainText("Código", code));
+                Toast.makeText(this, "Código copiado", Toast.LENGTH_SHORT).show();
+            });
+            c.addView(copy, Ui.matchWrap(this, 12));
         } else {
             Button again = Ui.button(this, "Volver a avisar", true);
             again.setOnClickListener(v -> Net.send(this, "hello", "", null, ok ->
                     Toast.makeText(this, ok ? "Aviso enviado" : "No hay conexión", Toast.LENGTH_SHORT).show()));
-            c.addView(again, Ui.matchWrap(this, 28));
+            c.addView(again, Ui.matchWrap(this, 20));
         }
-        Button cancel = Ui.button(this, "Cancelar", false);
-        cancel.setOnClickListener(v -> {
-            Store.reset(this);
-            ListenService.stop(this);
-            render();
-        });
-        c.addView(cancel, Ui.matchWrap(this, 12));
+        c.addView(grow());
+        TextView cancel = Ui.text(this, "Cancelar", 15, 0xB31C1C1E, 500);
+        cancel.setPadding(Ui.dp(this, 16), Ui.dp(this, 14), Ui.dp(this, 16), Ui.dp(this, 14));
+        cancel.setOnClickListener(v -> cancelCode());
+        LinearLayout.LayoutParams cl = Ui.wrap(this, 16);
+        cl.gravity = Gravity.CENTER_HORIZONTAL;
+        c.addView(cancel, cl);
     }
 
-    // ------------------------------------------------------------------ Principal
+    private void cancelCode() {
+        Store.reset(this);
+        ListenService.stop(this);
+        render();
+    }
+
+    // ------------------------------------------------------------------ 3 · Inicio
 
     private void buildMain() {
         LinearLayout c = Ui.column(this);
-        int p = Ui.dp(this, 18);
-        c.setPadding(p, Ui.dp(this, 28), p, p);
+        c.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 20), Ui.dp(this, 16));
         frame.addView(c, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
         // Encabezado
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout head = Ui.row(this);
+        avatar = Ui.text(this, "", 18, Ui.INK, 700);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setBackground(new Ui.Glass(this, 23, true));
+        head.addView(avatar, Ui.lp(Ui.dp(this, 46), Ui.dp(this, 46)));
         LinearLayout names = Ui.column(this);
-        partnerLabel = Ui.text(this, "", 24, Ui.TEXT, true);
+        names.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
+        partnerLabel = Ui.text(this, "", 20, Ui.INK, 700);
+        partnerLabel.setLetterSpacing(-0.015f);
+        partnerLabel.setSingleLine(true);
         names.addView(partnerLabel);
-        LinearLayout st = new LinearLayout(this);
-        st.setGravity(Gravity.CENTER_VERTICAL);
-        statusDot = new View(this);
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        statusDot.setBackground(dot);
-        st.addView(statusDot, Ui.lp(Ui.dp(this, 9), Ui.dp(this, 9)));
-        statusLabel = Ui.text(this, "", 13, Ui.MUTED, false);
-        LinearLayout.LayoutParams sl = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sl.leftMargin = Ui.dp(this, 6);
-        st.addView(statusLabel, sl);
-        names.addView(st);
+        LinearLayout st = Ui.row(this);
+        statusDot = Ui.dot(this, Ui.OK, 7);
+        st.addView(statusDot);
+        statusLabel = Ui.text(this, "", 13, Ui.MUTED, 400);
+        statusLabel.setPadding(Ui.dp(this, 6), 0, 0, 0);
+        st.addView(statusLabel);
+        names.addView(st, Ui.wrap(this, 4));
         head.addView(names, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView more = Ui.text(this, "⋯", 28, Ui.TEXT, true);
-        more.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 6), 0);
+        ImageView more = Ui.roundGlass(this, R.drawable.ic_more, "Más opciones");
         more.setOnClickListener(this::showMenu);
         head.addView(more);
         c.addView(head);
 
         // Permisos que faltan
         LinearLayout pb = Ui.column(this);
-        pb.setBackground(Ui.round(this, Ui.CARD2, 16));
-        int pp = Ui.dp(this, 14);
+        pb.setBackground(Ui.glass(this, 20));
+        int pp = Ui.dp(this, 16);
         pb.setPadding(pp, pp, pp, pp);
-        permsText = Ui.text(this, "", 14, Ui.TEXT, false);
+        permsText = Ui.text(this, "", 14, Ui.INK, 400);
         pb.addView(permsText);
         Button fix = Ui.button(this, "Arreglar", true);
         fix.setOnClickListener(v -> fixNextPermission());
-        pb.addView(fix, Ui.matchWrap(this, 10));
+        pb.addView(fix, Ui.matchWrap(this, 12));
         permsBox = pb;
-        c.addView(pb, Ui.matchWrap(this, 12));
+        c.addView(pb, Ui.matchWrap(this, 14));
 
-        // Botón grande
-        FrameLayout btnWrap = new FrameLayout(this);
-        TextView big = Ui.text(this, "💛\nTOQUE", 26, 0xFF2A1018, true);
-        big.setGravity(Gravity.CENTER);
-        GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{Ui.ACCENT2, Ui.ACCENT});
-        circle.setShape(GradientDrawable.OVAL);
-        big.setBackground(new RippleDrawable(ColorStateList.valueOf(0x44FFFFFF), circle, null));
-        big.setElevation(Ui.dp(this, 10));
-        int size = Ui.dp(this, 190);
-        FrameLayout.LayoutParams bl = new FrameLayout.LayoutParams(size, size, Gravity.CENTER);
-        btnWrap.addView(big, bl);
-        big.setOnClickListener(v -> sendToque(v));
-        LinearLayout.LayoutParams wl = Ui.matchWrap(this, 16);
-        wl.bottomMargin = Ui.dp(this, 12);
-        c.addView(btnWrap, wl);
+        // Botón de toque
+        FrameLayout tq = new FrameLayout(this);
+        View ring1 = new View(this);
+        GradientDrawable r1 = new GradientDrawable();
+        r1.setShape(GradientDrawable.OVAL);
+        r1.setStroke(Math.max(1, Ui.dp(this, 1)), 0x101C1C1E);
+        ring1.setBackground(r1);
+        tq.addView(ring1, new FrameLayout.LayoutParams(Ui.dp(this, 232), Ui.dp(this, 232), Gravity.CENTER));
+        View ring2 = new View(this);
+        GradientDrawable r2 = new GradientDrawable();
+        r2.setShape(GradientDrawable.OVAL);
+        r2.setStroke(Math.max(1, Ui.dp(this, 1)), 0x1A1C1C1E);
+        ring2.setBackground(r2);
+        tq.addView(ring2, new FrameLayout.LayoutParams(Ui.dp(this, 206), Ui.dp(this, 206), Gravity.CENTER));
+        LinearLayout orb = Ui.column(this);
+        orb.setGravity(Gravity.CENTER);
+        orb.setBackground(Ui.pressable(new Ui.Orb(this)));
+        orb.setClickable(true);
+        orb.setFocusable(true);
+        orb.setContentDescription("Mandar un toque");
+        orb.addView(Ui.icon(this, R.drawable.ic_mark, Ui.INK, 64));
+        TextView tl = Ui.text(this, "TOQUE", 15, Ui.INK, 700);
+        tl.setLetterSpacing(0.14f);
+        orb.addView(tl, Ui.wrap(this, 8));
+        orb.setOnClickListener(this::sendToque);
+        tq.addView(orb, new FrameLayout.LayoutParams(Ui.dp(this, 180), Ui.dp(this, 180), Gravity.CENTER));
+        LinearLayout.LayoutParams tql = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 232));
+        tql.topMargin = Ui.dp(this, 22);
+        c.addView(tq, tql);
+        hint = Ui.text(this, "", 14, Ui.MUTED, 400);
+        Ui.center(hint);
+        c.addView(hint, Ui.matchWrap(this, 14));
 
         // Historial
         historyScroll = new ScrollView(this);
+        historyScroll.setBackground(Ui.glass(this, 28));
+        historyScroll.setClipToOutline(true);
+        historyScroll.setVerticalScrollBarEnabled(false);
         historyList = Ui.column(this);
-        historyList.setPadding(0, Ui.dp(this, 4), 0, Ui.dp(this, 4));
+        int hp = Ui.dp(this, 16);
+        historyList.setPadding(hp, Ui.dp(this, 6), hp, hp);
         historyScroll.addView(historyList);
-        c.addView(historyScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1));
+        LinearLayout.LayoutParams hl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1);
+        hl.topMargin = Ui.dp(this, 20);
+        c.addView(historyScroll, hl);
 
-        // Escribir mensaje
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
+        // Escribir
+        LinearLayout bar = Ui.row(this);
         msgInput = Ui.input(this, "Escribile algo…", false);
-        msgInput.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        msgInput.setBackground(new Ui.Glass(this, 26, false));
+        msgInput.setPadding(Ui.dp(this, 20), Ui.dp(this, 14), Ui.dp(this, 20), Ui.dp(this, 14));
+        msgInput.setMinHeight(Ui.dp(this, 52));
+        msgInput.setTextSize(16);
+        msgInput.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         msgInput.setSingleLine(false);
         msgInput.setMaxLines(4);
         msgInput.setFilters(new InputFilter[]{new InputFilter.LengthFilter(500)});
         msgInput.setImeOptions(EditorInfo.IME_ACTION_SEND);
         bar.addView(msgInput, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        Button send = Ui.button(this, "Enviar", true);
-        LinearLayout.LayoutParams sp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        sp.leftMargin = Ui.dp(this, 8);
-        bar.addView(send, sp);
+        ImageView send = new ImageView(this);
+        send.setImageResource(R.drawable.ic_arrow_up);
+        send.setImageTintList(android.content.res.ColorStateList.valueOf(Color.WHITE));
+        int sp = Ui.dp(this, 15);
+        send.setPadding(sp, sp, sp, sp);
+        GradientDrawable sg = new GradientDrawable();
+        sg.setShape(GradientDrawable.OVAL);
+        sg.setColor(Ui.INK);
+        send.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), sg, null));
+        send.setContentDescription("Enviar");
         send.setOnClickListener(v -> sendMessage());
-        c.addView(bar, Ui.matchWrap(this, 10));
+        LinearLayout.LayoutParams sl = Ui.lp(Ui.dp(this, 52), Ui.dp(this, 52));
+        sl.leftMargin = Ui.dp(this, 10);
+        sl.gravity = Gravity.BOTTOM;
+        bar.addView(send, sl);
+        bar.setGravity(Gravity.BOTTOM);
+        c.addView(bar, Ui.matchWrap(this, 14));
     }
 
     private void sendToque(View v) {
@@ -336,13 +427,13 @@ public class MainActivity extends Activity {
         if (now - lastToque < 1500) return;
         lastToque = now;
         AnimatorSet a = new AnimatorSet();
-        a.playTogether(ObjectAnimator.ofFloat(v, "scaleX", 1f, 0.88f, 1.06f, 1f),
-                ObjectAnimator.ofFloat(v, "scaleY", 1f, 0.88f, 1.06f, 1f));
+        a.playTogether(ObjectAnimator.ofFloat(v, "scaleX", 1f, 0.9f, 1.04f, 1f),
+                ObjectAnimator.ofFloat(v, "scaleY", 1f, 0.9f, 1.04f, 1f));
         a.setDuration(450);
         a.start();
         try {
             Vibrator vib = (Vibrator) getSystemService(VIBRATOR_SERVICE);
-            vib.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE));
+            vib.vibrate(VibrationEffect.createOneShot(40, VibrationEffect.DEFAULT_AMPLITUDE));
         } catch (Exception ignored) { }
         Net.sendUser(this, "toque", "", ok -> {
             if (!ok) Toast.makeText(this, "No se pudo enviar. ¿Tenés internet?", Toast.LENGTH_LONG).show();
@@ -359,10 +450,13 @@ public class MainActivity extends Activity {
     }
 
     private void updateMain() {
-        partnerLabel.setText(Store.partnerName(this));
+        String pn = Store.partnerName(this);
+        partnerLabel.setText(pn);
+        avatar.setText(pn.isEmpty() ? "" : pn.substring(0, 1).toUpperCase(Locale.getDefault()));
+        hint.setText("Tocá para avisarle que pensás en " + pn.split(" ")[0]);
         boolean on = Hub.connected;
-        ((GradientDrawable) statusDot.getBackground()).setColor(on ? Ui.OK : 0xFFE0A030);
-        statusLabel.setText(on ? "Conectado" : "Conectando…");
+        ((GradientDrawable) statusDot.getBackground()).setColor(on ? Ui.OK : Ui.WAIT);
+        statusLabel.setText(on ? "Conectados" : "Conectando…");
 
         String missing = missingPermissionsText();
         permsBox.setVisibility(missing == null ? View.GONE : View.VISIBLE);
@@ -373,9 +467,9 @@ public class MainActivity extends Activity {
         lastHistoryLen = h.length();
         historyList.removeAllViews();
         if (h.length() == 0) {
-            TextView e = Ui.text(this, "Tocá el corazón para avisarle que estás pensando en " + Store.partnerName(this) + ".", 14, Ui.MUTED, false);
+            TextView e = Ui.text(this, "Acá van a aparecer los toques y mensajes.", 14, Ui.MUTED, 400);
             Ui.center(e);
-            historyList.addView(e, Ui.matchWrap(this, 12));
+            historyList.addView(e, Ui.matchWrap(this, 16));
         }
         for (int i = 0; i < h.length(); i++) {
             JSONObject o = h.optJSONObject(i);
@@ -387,36 +481,50 @@ public class MainActivity extends Activity {
     private View bubble(JSONObject o) {
         String type = o.optString("t");
         boolean mine = o.optBoolean("mine");
-        long ts = o.optLong("ts");
+        boolean toque = "toque".equals(type);
         LinearLayout row = Ui.column(this);
-        LinearLayout.LayoutParams rl = Ui.matchWrap(this, 8);
-        row.setLayoutParams(rl);
+        row.setLayoutParams(Ui.matchWrap(this, 10));
 
         if ("sys".equals(type)) {
-            TextView t = Ui.text(this, o.optString("x"), 13, Ui.MUTED, false);
+            TextView t = Ui.text(this, o.optString("x"), 13, Ui.MUTED, 500);
             Ui.center(t);
             row.addView(t);
             return row;
         }
         row.setGravity(mine ? Gravity.END : Gravity.START);
-        String body = "toque".equals(type) ? "💛 Toque" : o.optString("x");
-        TextView t = Ui.text(this, body, 16, mine ? 0xFF2A1018 : Ui.TEXT, "toque".equals(type));
-        t.setBackground(Ui.round(this, mine ? Ui.ACCENT : Ui.CARD, 18));
-        t.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
-        t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.78));
-        t.setTextIsSelectable(!"toque".equals(type));
-        row.addView(t, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        int fg = mine ? Color.WHITE : Ui.INK;
+        LinearLayout b = Ui.row(this);
+        GradientDrawable bg = new GradientDrawable();
+        float big = Ui.dp(this, 20), small = Ui.dp(this, 6);
+        bg.setCornerRadii(mine ? new float[]{big, big, big, big, small, small, big, big}
+                : new float[]{big, big, big, big, big, big, small, small});
+        if (mine) bg.setColor(Ui.INK);
+        else { bg.setColor(0xCCFFFFFF); bg.setStroke(Math.max(1, Ui.dp(this, 1)), 0x0F1C1C1E); }
+        b.setBackground(bg);
+        b.setPadding(Ui.dp(this, 14), Ui.dp(this, 10), Ui.dp(this, 14), Ui.dp(this, 10));
+        if (toque) {
+            b.addView(Ui.icon(this, R.drawable.ic_stat, fg, 16));
+            TextView t = Ui.text(this, "Toque", 15, fg, 600);
+            t.setPadding(Ui.dp(this, 6), 0, 0, 0);
+            b.addView(t);
+        } else {
+            TextView t = Ui.text(this, o.optString("x"), 15, fg, mine ? 500 : 400);
+            t.setMaxWidth((int) (getResources().getDisplayMetrics().widthPixels * 0.66));
+            t.setTextIsSelectable(true);
+            b.addView(t);
+        }
+        row.addView(b, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        String meta = when(ts);
+        String meta = when(o.optLong("ts"));
         if (mine) {
             int s = o.optInt("s");
             if (s == Store.SENDING) meta += " · Enviando…";
             else if (s == Store.SENT) meta += " · Enviado";
-            else if (s == Store.DELIVERED) meta += " · Le llegó ✓✓";
+            else if (s == Store.DELIVERED) meta += " · Le llegó";
             else meta += " · No se envió";
         }
-        TextView m = Ui.text(this, meta, 11, Ui.MUTED, false);
-        m.setPadding(Ui.dp(this, 6), Ui.dp(this, 2), Ui.dp(this, 6), 0);
+        TextView m = Ui.text(this, meta, 11, Ui.MUTED, 400);
+        m.setPadding(Ui.dp(this, 4), Ui.dp(this, 4), Ui.dp(this, 4), 0);
         row.addView(m);
         return row;
     }
@@ -469,7 +577,6 @@ public class MainActivity extends Activity {
                 .setMessage("Dejan de estar conectados y se borra el historial. Para volver a conectarse van a tener que crear un código nuevo.")
                 .setPositiveButton("Desvincular", (d, w) -> {
                     Net.send(this, "bye", "", null, ok -> { });
-                    // Esperamos un instante para que salga el aviso antes de borrar el código.
                     Hub.main.postDelayed(() -> {
                         Store.reset(this);
                         ListenService.stop(this);
@@ -514,9 +621,9 @@ public class MainActivity extends Activity {
 
     private String missingPermissionsText() {
         StringBuilder sb = new StringBuilder();
-        if (!notifOk()) sb.append("• Permitir notificaciones (si no, no te llegan los toques)\n");
-        if (!batteryOk()) sb.append("• Dejar que funcione sin restricción de batería (para que llegue con la app cerrada)\n");
-        if (!fullScreenOk()) sb.append("• Permitir que se encienda la pantalla al recibir un toque\n");
+        if (!notifOk()) sb.append("• Permitir notificaciones\n");
+        if (!batteryOk()) sb.append("• Funcionar sin restricción de batería\n");
+        if (!fullScreenOk()) sb.append("• Encender la pantalla al recibir un toque\n");
         if (sb.length() == 0) return null;
         return "Para que todo llegue bien falta:\n" + sb.toString().trim();
     }

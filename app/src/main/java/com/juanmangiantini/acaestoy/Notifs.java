@@ -16,7 +16,7 @@ final class Notifs {
     static final String CH_SERVICE = "servicio";
     static final int SERVICE_ID = 1;
     static final int ALERT_ID = 100;
-    static final int COLOR = 0xFFFF6B5E;
+    static final int COLOR = 0xFF1C1C1E;
 
     static NotificationManager nm(Context c) {
         return (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
@@ -80,7 +80,7 @@ final class Notifs {
 
     static void alert(Context c, String from, String type, String text, long ts) {
         boolean toque = "toque".equals(type);
-        String title = toque ? "💛 " + from + " te mandó un toque" : "💬 " + from;
+        String title = toque ? from + " te mandó un toque" : from;
         String body = toque ? "Está pensando en vos" : text;
 
         Intent full = new Intent(c, AlertActivity.class)
@@ -107,7 +107,7 @@ final class Notifs {
                 .setContentIntent(openMain(c))
                 .setFullScreenIntent(fullPi, true)
                 .addAction(new Notification.Action.Builder(
-                        Icon.createWithResource(c, R.drawable.ic_stat), "💛 Devolver toque", backPi).build());
+                        Icon.createWithResource(c, R.drawable.ic_stat), "Devolver toque", backPi).build());
         wakeScreen(c);
         nm(c).notify(ALERT_ID, b.build());
     }

@@ -14,6 +14,6 @@ public class ActionReceiver extends BroadcastReceiver {
         Notifs.nm(c).cancel(Notifs.ALERT_ID);
         Context app = c.getApplicationContext();
         Net.sendUser(app, "toque", "", ok ->
-                Toast.makeText(app, ok ? "💛 Toque enviado" : "No se pudo enviar el toque", Toast.LENGTH_SHORT).show());
+                Toast.makeText(app, ok ? "Toque enviado" : "No se pudo enviar el toque", Toast.LENGTH_SHORT).show());
     }
 }

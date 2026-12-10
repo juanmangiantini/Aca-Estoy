@@ -144,7 +144,7 @@ public class ListenService extends Service {
             if (pid == null) {
                 if ("hello".equals(type) || "hello2".equals(type)) {
                     Store.setPartner(this, from, name);
-                    Store.addSys(this, "Quedaron vinculados 💛");
+                    Store.addSys(this, "Quedaron vinculados");
                     if ("hello".equals(type)) Net.send(this, "hello2", "", null, null);
                     Notifs.simple(this, "¡Listo, quedaron vinculados!", "Ya podés mandarle toques a " + Store.partnerName(this));
                     Notifs.updateService(this);
